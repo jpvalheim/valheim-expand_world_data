@@ -10,12 +10,17 @@ internal static class InitialSpawnWait
   private enum Stage { Initial, Generating, SpawnArea, Delay, Finished }
   private static Stage Current;
   private static double Deadline;
+  private static double? DelayStarted;
+
+  internal static bool Pregenerating => Current == Stage.Generating;
+  internal static float? DelayProgress => DelayStarted is double start && Deadline > start
+    ? Mathf.Clamp01((float)((Time.realtimeSinceStartupAsDouble - start) / (Deadline - start))) : null;
 
   internal static bool Enabled => (Configuration.ExtraLoadingDelay > 0f || (Configuration.LocationPregenerationWait > 0f
       && LocationManager.Customized && LocationExtra.ExtraInfo.Values.Any(extra => extra.Data.pregenerate)))
     && Helper.IsServer() && !ZNet.instance.IsDedicated();
 
-  internal static void Reset() => Current = Stage.Initial;
+  internal static void Reset() => (Current, DelayStarted) = (Stage.Initial, null);
 
   internal static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) =>
     Transpilers.MethodReplacer(instructions,
@@ -40,7 +45,9 @@ internal static class InitialSpawnWait
       return true;
     }
 
-    Deadline = Time.realtimeSinceStartupAsDouble + seconds;
+    var start = Time.realtimeSinceStartupAsDouble;
+    DelayStarted = start;
+    Deadline = start + seconds;
     Current = Stage.Delay;
     ZLog.Log($"Waiting {seconds} more seconds before initial spawn.");
     return false;
