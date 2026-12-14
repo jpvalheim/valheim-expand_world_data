@@ -11,6 +11,8 @@ internal static class InitialSpawnWait
   private static Stage Current;
   private static double Deadline;
 
+  internal static bool Pregenerating => Current == Stage.Generating;
+
   internal static bool Enabled => (Configuration.ExtraLoadingDelay > 0f || (Configuration.LocationPregenerationWait > 0f
       && LocationManager.Customized && LocationExtra.ExtraInfo.Values.Any(extra => extra.Data.pregenerate)))
     && Helper.IsServer() && !ZNet.instance.IsDedicated();
