@@ -344,15 +344,23 @@ public class HaveLocationInRange
         maxDistance = System.Math.Max(maxDistance, rule.Item2);
     var zonesPerSide = 2 * maxDistance / ZoneSystem.c_ZoneSize + 2;
     var checkDistanceFirst = zonesPerSide * zonesPerSide < locations.Count / 2f;
-    // Keep zone probes local even when the world has many registered locations.
-    var span = maxDistance > 0f && maxDistance <= 16 * ZoneSystem.c_ZoneSize ? Mathf.CeilToInt(maxDistance / ZoneSystem.c_ZoneSize) + 1 : 0;
-    var side = 2 * span + 1;
-    const float edge = ZoneSystem.c_ZoneSize * (short.MaxValue - 2);
-    if (span == 0 || side * side > locations.Count / 8
-      || !(Mathf.Abs(p.x) + maxDistance < edge && Mathf.Abs(p.z) + maxDistance < edge && Mathf.Abs(p.y) <= float.MaxValue))
+    var span = GetZoneSpan(locations.Count, p, maxDistance);
+    if (span == 0)
       return Matches(locations.Values.GetEnumerator(), p, rules, checkDistanceFirst, maxDistance);
     using var nearby = CandidatesInZones(locations, ZoneSystem.GetZone(p), span);
     return Matches(nearby, p, rules, checkDistanceFirst, maxDistance);
+  }
+
+  private static int GetZoneSpan(int count, Vector3 p, float radius)
+  {
+    // Keep zone probes local even when the world has many registered locations.
+    var span = radius > 0f && radius <= 16 * ZoneSystem.c_ZoneSize ? Mathf.CeilToInt(radius / ZoneSystem.c_ZoneSize) + 1 : 0;
+    var side = 2 * span + 1;
+    const float edge = ZoneSystem.c_ZoneSize * (short.MaxValue - 2);
+    if (span == 0 || side * side > count / 8
+      || !(Mathf.Abs(p.x) + radius < edge && Mathf.Abs(p.z) + radius < edge && Mathf.Abs(p.y) <= float.MaxValue))
+      return 0;
+    return span;
   }
 
   private static IEnumerator<ZoneSystem.LocationInstance> CandidatesInZones(Dictionary<Vector2s, ZoneSystem.LocationInstance> locations, Vector2s center, int span)
@@ -406,8 +414,19 @@ public class HaveLocationInRange
 
   private static bool InRange(ZoneSystem zs, Vector3 p, SoftReferenceableAssets.AssetID assetID, string group, float radius)
   {
-    foreach (var locationInstance in zs.m_locationInstances.Values)
+    var locations = zs.m_locationInstances;
+    var span = GetZoneSpan(locations.Count, p, radius);
+    if (span == 0)
+      return Matches(locations.Values.GetEnumerator(), p, assetID, group, radius);
+    using var nearby = CandidatesInZones(locations, ZoneSystem.GetZone(p), span);
+    return Matches(nearby, p, assetID, group, radius);
+  }
+
+  private static bool Matches<T>(T locations, Vector3 p, SoftReferenceableAssets.AssetID assetID, string group, float radius) where T : IEnumerator<ZoneSystem.LocationInstance>
+  {
+    while (locations.MoveNext())
     {
+      var locationInstance = locations.Current;
       var loc = locationInstance.m_location;
       if (loc == null)
         continue;
