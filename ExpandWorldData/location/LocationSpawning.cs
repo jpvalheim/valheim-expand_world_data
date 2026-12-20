@@ -406,8 +406,24 @@ public class HaveLocationInRange
 
   private static bool InRange(ZoneSystem zs, Vector3 p, SoftReferenceableAssets.AssetID assetID, string group, float radius)
   {
-    foreach (var locationInstance in zs.m_locationInstances.Values)
+    var locations = zs.m_locationInstances;
+    var span = radius > 0f && radius <= 16 * ZoneSystem.c_ZoneSize ? Mathf.CeilToInt(radius / ZoneSystem.c_ZoneSize) + 1 : 0;
+    var side = 2 * span + 1;
+    const float edge = ZoneSystem.c_ZoneSize * (short.MaxValue - 2);
+    if (span > 0 && side * side <= locations.Count / 8
+      && Mathf.Abs(p.x) + radius < edge && Mathf.Abs(p.z) + radius < edge && Mathf.Abs(p.y) <= float.MaxValue)
     {
+      using var nearby = CandidatesInZones(locations, ZoneSystem.GetZone(p), span);
+      return Matches(nearby, p, assetID, group, radius);
+    }
+    return Matches(locations.Values.GetEnumerator(), p, assetID, group, radius);
+  }
+
+  private static bool Matches<T>(T locations, Vector3 p, SoftReferenceableAssets.AssetID assetID, string group, float radius) where T : IEnumerator<ZoneSystem.LocationInstance>
+  {
+    while (locations.MoveNext())
+    {
+      var locationInstance = locations.Current;
       var loc = locationInstance.m_location;
       if (loc == null)
         continue;
